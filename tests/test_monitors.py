@@ -32,6 +32,7 @@ class XError(ctypes.Structure):
     ]
 
 
+# Entry point: verify RandR monitor layout handling and hotplug updates.
 def main():
     with tempfile.TemporaryDirectory(prefix="rwm-monitors-test-") as directory:
         temp = Path(directory)
@@ -56,6 +57,7 @@ def main():
         unexpected_errors = []
         error_handler_type = ctypes.CFUNCTYPE(ctypes.c_int, d, ctypes.POINTER(XError))
 
+                # X error handler: ignore expected BadWindow races during bar teardown.
         def handle_error(_display, event):
             if event.contents.error_code != 3:  # A bar may disappear after XQueryTree.
                 unexpected_errors.append(event.contents.error_code)
@@ -96,6 +98,7 @@ def main():
                 root = x.XDefaultRootWindow(display)
                 wm = subprocess.Popen([str(ROOT / "rwm")], env=env, stderr=errors)
 
+                # Helper: list current rwm bar windows.
                 def bars():
                     root_return, parent, count = ul(), ul(), ui()
                     children = ctypes.POINTER(ul)()
@@ -113,6 +116,7 @@ def main():
                         x.XFree(children)
                     return found
 
+                # Helper: read window geometry from X.
                 def geometry(window):
                     parent = ul()
                     px, py = ctypes.c_int(), ctypes.c_int()
@@ -122,11 +126,13 @@ def main():
                                           ctypes.byref(border), ctypes.byref(depth))
                     return px.value, py.value, width.value, height.value
 
+                # Helper: return current input focus window.
                 def focus():
                     window, revert = ul(), ctypes.c_int()
                     x.XGetInputFocus(display, ctypes.byref(window), ctypes.byref(revert))
                     return window.value
 
+                # Helper: synthesize a key chord.
                 def press(*keys):
                     for key, down in [(key, 1) for key in keys] + [
                         (key, 0) for key in reversed(keys)
@@ -134,6 +140,7 @@ def main():
                         assert xtest.XTestFakeKeyEvent(display, x.XKeysymToKeycode(display, key), down, 0)
                     x.XSync(display, 0)
 
+                # Helper: send ConfigureNotify on root to trigger RandR refresh path.
                 def reconfigure(width):
                     event = ConfigureUnion()
                     event.configure.type = 22

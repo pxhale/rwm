@@ -1,3 +1,4 @@
+/* rwm: a small EWMH-aware X11 window manager with tiling/floating workspaces. */
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
@@ -21,6 +22,7 @@
 #include "tree.h"
 #include "status.h"
 
+/* Managed top-level window and the WM state associated with it. */
 typedef struct Client Client;
 struct Client {
 	Window window;
@@ -31,6 +33,7 @@ struct Client {
 	Client *next;
 };
 
+/* Keybinding entry mapping a modifier+keysym to an action callback. */
 typedef struct {
 	unsigned int modifiers;
 	KeySym keysym;
@@ -38,6 +41,7 @@ typedef struct {
 	int argument;
 } Key;
 
+/* One physical output/monitor with its own bar and assigned workspace. */
 typedef struct {
 	Atom name;
 	int x, y, width, height, workspace;
@@ -46,6 +50,7 @@ typedef struct {
 	int workspace_ends[9];
 } Monitor;
 
+/* Action callbacks referenced by config.h keybindings. */
 static void quit(int), spawn_terminal(int), spawn_launcher(int);
 static void focus_direction(int), move_direction(int), toggle_floating(int), toggle_fullscreen(int);
 static void focus_mode(int);
@@ -53,9 +58,11 @@ static void close_client(int), view_workspace(int), move_workspace(int);
 static void change_master(int), set_layout(int);
 #include "../config.h"
 
+/* Small helpers/constants for arrays and fixed workspace count. */
 #define LENGTH(a) (sizeof(a) / sizeof((a)[0]))
 #define WORKSPACES 9
 
+/* Indices into the interned ICCCM/EWMH atom table. */
 enum {
 	WM_PROTOCOLS, WM_DELETE, WM_TAKE_FOCUS, WM_STATE,
 	NET_SUPPORTED, NET_SUPPORTING_WM_CHECK, NET_WM_NAME, UTF8_STRING,
@@ -64,6 +71,7 @@ enum {
 	NET_WM_WINDOW_TYPE, NET_WM_WINDOW_TYPE_DIALOG, NET_ATOM_COUNT
 };
 
+/* Atom names interned at startup to avoid repeated string lookups. */
 static char *atom_names[NET_ATOM_COUNT] = {
 	"WM_PROTOCOLS", "WM_DELETE_WINDOW", "WM_TAKE_FOCUS", "WM_STATE",
 	"_NET_SUPPORTED", "_NET_SUPPORTING_WM_CHECK", "_NET_WM_NAME", "UTF8_STRING",
@@ -72,6 +80,7 @@ static char *atom_names[NET_ATOM_COUNT] = {
 	"_NET_WM_STATE_FULLSCREEN", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DIALOG"
 };
 
+/* Global X connection/state shared by the single-process window manager. */
 static Display *display;
 static Window root, supporting;
 static Atom atoms[NET_ATOM_COUNT];
@@ -80,12 +89,15 @@ static int workspace, screen_width, screen_height, bar_height, running = 1;
 static Monitor *monitors;
 static size_t monitor_count, active_monitor;
 static int randr_event, randr_available;
+/* Per-workspace layout mode: auto tree, master/stack, or floating. */
 enum { LAYOUT_AUTO, LAYOUT_MASTER, LAYOUT_FLOATING };
 static int workspace_layout[WORKSPACES];
 static Tree *workspace_trees[WORKSPACES];
 static int master_percent[WORKSPACES] = { 60, 60, 60, 60, 60, 60, 60, 60, 60 };
+/* Drag state for Super+mouse move/resize interactions. */
 static int drag_button, drag_x, drag_y, drag_client_x, drag_client_y;
 static int drag_width, drag_height;
+/* Runtime state for key grabs, startup error capture, drawing and status. */
 static unsigned int numlockmask;
 static int setup_error, owns_root;
 static XErrorEvent last_setup_error;
@@ -95,11 +107,13 @@ static unsigned long background, foreground, selected_color;
 static StatusBar *status;
 static volatile sig_atomic_t children_changed;
 
+/* Launcher entry point (same binary, --launcher mode) and core WM helpers. */
 int launcher_main(void);
 static void arrange(void), draw_bar(void), focus(Client *client);
 static void handle_event(XEvent *event);
 static int update_monitors(void);
 
+/* SIGCHLD handler: defer reaping to the main loop to keep handler async-safe. */
 static void
 child_signal(int signal_number)
 {
@@ -107,6 +121,7 @@ child_signal(int signal_number)
 	children_changed = 1;
 }
 
+/* Reap exited children and notify status module if the status command died. */
 static void
 reap_children(void)
 {
@@ -119,6 +134,7 @@ reap_children(void)
 }
 
 /* X errors arrive asynchronously; XSync marks the end of startup requests. */
+/* Capture startup X errors so setup can fail cleanly after XSync. */
 static int
 setup_error_handler(Display *dpy, XErrorEvent *event)
 {
@@ -128,6 +144,7 @@ setup_error_handler(Display *dpy, XErrorEvent *event)
 	return 0;
 }
 
+/* Print a human-readable X error with request/resource context for debugging. */
 static void
 report_x_error(Display *dpy, const XErrorEvent *event)
 {
@@ -137,6 +154,7 @@ report_x_error(Display *dpy, const XErrorEvent *event)
 		message, event->request_code, event->minor_code, event->resourceid);
 }
 
+/* Runtime errors are logged but should not crash the window manager. */
 static int
 runtime_error_handler(Display *dpy, XErrorEvent *event)
 {
@@ -144,6 +162,7 @@ runtime_error_handler(Display *dpy, XErrorEvent *event)
 	return 0;
 }
 
+/* Look up a managed client by its X window ID. */
 static Client *
 find_client(Window window)
 {
@@ -154,6 +173,7 @@ find_client(Window window)
 	return NULL;
 }
 
+/* Set a single CARDINAL property on a window (EWMH desktop/count values). */
 static void
 set_cardinal(Window window, Atom property, unsigned long value)
 {
@@ -161,6 +181,7 @@ set_cardinal(Window window, Atom property, unsigned long value)
 		(unsigned char *)&value, 1);
 }
 
+/* Set a single WINDOW property on a window (e.g. active/supporting window). */
 static void
 set_window(Window window, Atom property, Window value)
 {
@@ -168,6 +189,7 @@ set_window(Window window, Atom property, Window value)
 		(unsigned char *)&value, 1);
 }
 
+/* Check whether an XA_ATOM property contains a specific atom value. */
 static int
 has_atom(Window window, Atom property, Atom wanted)
 {
@@ -177,6 +199,7 @@ has_atom(Window window, Atom property, Atom wanted)
 	unsigned char *data = NULL;
 	int found = 0;
 
+	/* Read the atom list (bounded) and scan for the requested value. */
 	if (XGetWindowProperty(display, window, property, 0, 1024, False,
 	    XA_ATOM, &actual, &format, &count, &remaining, &data) == Success &&
 	    actual == XA_ATOM && format == 32) {
@@ -189,12 +212,14 @@ has_atom(Window window, Atom property, Atom wanted)
 	return found;
 }
 
+/* Publish the managed window list required by EWMH taskbars/pagers. */
 static void
 update_client_list(void)
 {
 	Client *client;
 	Window *windows;
 	size_t count = 0, i = 0;
+	/* Build a flat window array in current management order. */
 	for (client = clients; client; client = client->next)
 		count++;
 	windows = count ? calloc(count, sizeof(*windows)) : NULL;
@@ -209,6 +234,7 @@ update_client_list(void)
 	free(windows);
 }
 
+/* Update ICCCM WM_STATE (Normal/Withdrawn) for a managed window. */
 static void
 set_wm_state(Client *client, long state)
 {
@@ -218,6 +244,7 @@ set_wm_state(Client *client, long state)
 		32, PropModeReplace, (unsigned char *)values, 2);
 }
 
+/* Send a WM_PROTOCOLS client message when the window advertises support. */
 static int
 send_protocol(Client *client, Atom protocol)
 {
@@ -225,6 +252,7 @@ send_protocol(Client *client, Atom protocol)
 	int count = 0, i, supported = 0;
 	XEvent event = { 0 };
 
+	/* Query supported protocols to avoid sending unsolicited messages. */
 	if (XGetWMProtocols(display, client->window, &protocols, &count)) {
 		for (i = 0; i < count; i++)
 			if (protocols[i] == protocol)
@@ -232,6 +260,7 @@ send_protocol(Client *client, Atom protocol)
 		XFree(protocols);
 	}
 	if (supported) {
+		/* ICCCM/EWMH client message format for protocol requests. */
 		event.xclient.type = ClientMessage;
 		event.xclient.window = client->window;
 		event.xclient.message_type = atoms[WM_PROTOCOLS];
@@ -243,6 +272,7 @@ send_protocol(Client *client, Atom protocol)
 	return supported;
 }
 
+/* Fetch a client title for the bar, preferring _NET_WM_NAME over WM_NAME. */
 static void
 client_title(Client *client, char *buffer, size_t size)
 {
@@ -251,11 +281,13 @@ client_title(Client *client, char *buffer, size_t size)
 	buffer[0] = '\0';
 	if (!client)
 		return;
+	/* Try UTF-8 EWMH title first. */
 	if (XGetTextProperty(display, client->window, &property, atoms[NET_WM_NAME]) &&
 	    property.value && property.format == 8) {
 		snprintf(buffer, size, "%.*s", (int)property.nitems, property.value);
 		XFree(property.value);
 	} else {
+		/* Fall back to legacy ICCCM WM_NAME. */
 		if (property.value) XFree(property.value);
 		if (XFetchName(display, client->window, &name) && name) {
 			snprintf(buffer, size, "%s", name);
@@ -264,6 +296,7 @@ client_title(Client *client, char *buffer, size_t size)
 	}
 }
 
+/* Return the monitor index showing a workspace, or -1 if none. */
 static int
 monitor_for_workspace(int number)
 {
@@ -274,6 +307,7 @@ monitor_for_workspace(int number)
 	return -1;
 }
 
+/* Draw one monitor's bar: workspace tags, layout, status/clock, and title. */
 static void
 draw_monitor_bar(Monitor *monitor)
 {
@@ -329,6 +363,7 @@ draw_monitor_bar(Monitor *monitor)
 	}
 }
 
+/* Redraw bars on all monitors. */
 static void
 draw_bar(void)
 {
@@ -337,6 +372,7 @@ draw_bar(void)
 		draw_monitor_bar(&monitors[i]);
 }
 
+/* Focus a client (or root), updating borders, input focus, and EWMH state. */
 static void
 focus(Client *client)
 {
@@ -377,6 +413,7 @@ focus(Client *client)
 	draw_bar();
 }
 
+/* Return the first client on the current workspace in management order. */
 static Client *
 first_visible(void)
 {
@@ -387,6 +424,7 @@ first_visible(void)
 	return NULL;
 }
 
+/* Apply size hints (for floating/fullscreen-exempt cases) and move/resize. */
 static void
 resize_client(Client *client, int x, int y, int width, int height)
 {
@@ -428,6 +466,7 @@ resize_client(Client *client, int x, int y, int width, int height)
 		(unsigned int)client->width, (unsigned int)client->height);
 }
 
+/* Recompute layout for all monitors/workspaces and restack bars/fullscreen. */
 static void
 arrange(void)
 {
@@ -480,6 +519,7 @@ arrange(void)
 	draw_bar();
 }
 
+/* Find the leftmost leaf in a layout tree. */
 static Tree *
 first_leaf(Tree *node)
 {
@@ -488,6 +528,7 @@ first_leaf(Tree *node)
 	return node;
 }
 
+/* Insert a client into the workspace autotiling tree near the selection. */
 static int
 insert_tiled(Client *client)
 {
@@ -506,6 +547,7 @@ insert_tiled(Client *client)
 	return 1;
 }
 
+/* Remove a client from the autotiling tree if it is currently tiled. */
 static void
 remove_tiled(Client *client)
 {
@@ -515,6 +557,7 @@ remove_tiled(Client *client)
 	}
 }
 
+/* Grab Super+Button1/3 for mouse move/resize across NumLock variants. */
 static void
 grab_buttons(Client *client)
 {
@@ -530,6 +573,7 @@ grab_buttons(Client *client)
 	}
 }
 
+/* Adopt a top-level window: allocate client state, select events, map it. */
 static void
 manage(Window window, XWindowAttributes *attributes)
 {
@@ -592,6 +636,7 @@ manage(Window window, XWindowAttributes *attributes)
 	arrange();
 }
 
+/* Stop managing a window and update focus/layout/EWMH state. */
 static void
 unmanage(Client *client, int destroyed)
 {
@@ -617,6 +662,7 @@ unmanage(Client *client, int destroyed)
 	arrange();
 }
 
+/* Fork+exec a command with a clean session and no inherited WM fds. */
 static void
 spawn(char *const command[])
 {
@@ -647,8 +693,11 @@ spawn(char *const command[])
 	}
 }
 
+/* Quit the main loop cleanly. */
 static void quit(int argument) { (void)argument; running = 0; }
+/* Launch the configured terminal command. */
 static void spawn_terminal(int argument) { (void)argument; spawn(terminal); }
+/* Launch the built-in launcher as a separate process of the same binary. */
 static void
 spawn_launcher(int argument)
 {
@@ -657,6 +706,7 @@ spawn_launcher(int argument)
 	spawn(command);
 }
 
+/* Find a focus/move target client by tree neighbor or geometric fallback. */
 static Client *
 neighbor_client(int direction)
 {
@@ -690,6 +740,7 @@ neighbor_client(int direction)
 	return best;
 }
 
+/* Find the nearest monitor in a direction for cross-monitor navigation. */
 static int
 neighbor_monitor(int direction)
 {
@@ -717,6 +768,7 @@ neighbor_monitor(int direction)
 	return found;
 }
 
+/* Move focus to neighbor client, or to adjacent monitor when at edge. */
 static void
 focus_direction(int direction)
 {
@@ -732,6 +784,7 @@ focus_direction(int direction)
 	}
 }
 
+/* Move/swap the selected client, or send it to a neighboring monitor. */
 static void
 move_direction(int direction)
 {
@@ -792,6 +845,7 @@ move_direction(int direction)
 	arrange();
 }
 
+/* Toggle floating mode for the selected client, updating the tiling tree. */
 static void
 toggle_floating(int argument)
 {
@@ -810,6 +864,7 @@ toggle_floating(int argument)
 	}
 }
 
+/* Switch focus between tiled and floating layers on the workspace. */
 static void
 focus_mode(int argument)
 {
@@ -824,6 +879,7 @@ focus_mode(int argument)
 	}
 }
 
+/* Adjust master area size (percent) for master/stack layout. */
 static void
 change_master(int delta)
 {
@@ -834,6 +890,7 @@ change_master(int delta)
 	}
 }
 
+/* Set the current workspace layout mode and re-arrange windows. */
 static void
 set_layout(int layout)
 {
@@ -841,6 +898,7 @@ set_layout(int layout)
 	arrange();
 }
 
+/* Enter/leave fullscreen, preserving/restoring geometry and EWMH state. */
 static void
 set_fullscreen(Client *client, int enabled)
 {
@@ -890,12 +948,14 @@ set_fullscreen(Client *client, int enabled)
 	arrange();
 }
 
+/* Keybinding wrapper to toggle fullscreen on the selected client. */
 static void toggle_fullscreen(int argument)
 {
 	(void)argument;
 	if (selected) set_fullscreen(selected, !selected->fullscreen);
 }
 
+/* Ask a client to close politely, falling back to XKillClient if needed. */
 static void
 request_close(Client *client)
 {
@@ -903,6 +963,7 @@ request_close(Client *client)
 		XKillClient(display, client->window);
 }
 
+/* Keybinding wrapper to close the focused client. */
 static void
 close_client(int argument)
 {
@@ -910,6 +971,7 @@ close_client(int argument)
 	request_close(selected);
 }
 
+/* Switch view to a workspace, moving monitors/assignment as needed. */
 static void
 view_workspace(int target)
 {
@@ -928,6 +990,7 @@ view_workspace(int target)
 	focus(first_visible());
 }
 
+/* Move the selected client to another workspace. */
 static void
 move_workspace(int target)
 {
@@ -945,6 +1008,7 @@ move_workspace(int target)
 	}
 }
 
+/* Detect NumLock modifier mask so key grabs work with NumLock on/off. */
 static int
 find_numlockmask(void)
 {
@@ -964,6 +1028,7 @@ find_numlockmask(void)
 	return 1;
 }
 
+/* Grab configured keybindings on the root window for all lock variants. */
 static int
 grab_keys(void)
 {
@@ -984,6 +1049,7 @@ grab_keys(void)
 	return 1;
 }
 
+/* Resolve a named X color to a pixel value in the default colormap. */
 static int
 allocate_color(const char *name, unsigned long *pixel)
 {
@@ -997,6 +1063,7 @@ allocate_color(const char *name, unsigned long *pixel)
 	return 1;
 }
 
+/* Refresh monitor list from RandR (or fallback) and (re)create bars. */
 static int
 update_monitors(void)
 {
@@ -1097,6 +1164,7 @@ update_monitors(void)
 	return 1;
 }
 
+/* Initialize WM state, grab keys, allocate resources, and adopt windows. */
 static int
 setup(void)
 {
@@ -1194,6 +1262,7 @@ setup(void)
 	return 1;
 }
 
+/* Handle client configure requests while enforcing tiled layout rules. */
 static void
 configure_request(XConfigureRequestEvent *request)
 {
@@ -1226,6 +1295,7 @@ configure_request(XConfigureRequestEvent *request)
 	}
 }
 
+/* Dispatch one X event to the appropriate WM handler. */
 static void
 handle_event(XEvent *event)
 {
@@ -1303,6 +1373,7 @@ handle_event(XEvent *event)
 		break;
 	}
 	case ButtonPress:
+		/* Bar click: switch active monitor/workspace or forward status click. */
 		for (i = 0; i < monitor_count; i++)
 			if (event->xbutton.window == monitors[i].bar) break;
 		if (i < monitor_count) {
@@ -1320,6 +1391,7 @@ handle_event(XEvent *event)
 			status_click(status, monitors[i].status_hits, &event->xbutton,
 				monitors[i].x, monitors[i].y);
 		} else if ((client = find_client(event->xbutton.window)) && !client->fullscreen) {
+			/* Super+mouse on a tiled window turns it floating for drag operations. */
 			focus(client);
 			if (!client->floating && workspace_layout[workspace] != LAYOUT_FLOATING) {
 				remove_tiled(client);
@@ -1338,6 +1410,7 @@ handle_event(XEvent *event)
 		}
 		break;
 	case MotionNotify:
+		/* Drag state was captured on press; button determines move vs resize. */
 		if (dragged) {
 			int dx = event->xmotion.x_root - drag_x;
 			int dy = event->xmotion.y_root - drag_y;
@@ -1385,6 +1458,7 @@ handle_event(XEvent *event)
 	}
 }
 
+/* Release managed resources and restore windows before exiting. */
 static void
 cleanup(void)
 {
@@ -1420,6 +1494,7 @@ cleanup(void)
 	if (font) XFreeFont(display, font);
 }
 
+/* Program entry: set up WM or launcher mode, then run the event loop. */
 int
 main(int argc, char **argv)
 {
@@ -1461,6 +1536,7 @@ main(int argc, char **argv)
 		XCloseDisplay(display);
 		return EXIT_FAILURE;
 	}
+	/* Main event loop: drain X events, then poll X/status fds until next wake. */
 	while (running) {
 		if (children_changed) reap_children();
 		while (running && XPending(display)) {
@@ -1487,6 +1563,7 @@ main(int argc, char **argv)
 			fprintf(stderr, "rwm: X server connection closed\n");
 			return EXIT_FAILURE;
 		}
+		/* Service status pipe readiness; timeout also refreshes clock/bar. */
 		for (int i = 1; i < nfds; i++) {
 			if (descriptors[i].fd == status_input && descriptors[i].revents &&
 			    status_read(status))

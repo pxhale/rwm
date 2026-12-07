@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 
 from test_shortcut import ROOT, wait_for
+# Entry point: build a temp rwm with a fake status command and verify behavior.
 def main():
     with tempfile.TemporaryDirectory(prefix="rwm-status-test-") as directory:
         temp = Path(directory)
@@ -92,6 +93,7 @@ def main():
                 root = x.XDefaultRootWindow(display)
                 wm = subprocess.Popen([str(project / "rwm")], env=env, stderr=errors)
 
+                # Helper: find the rwm bar window by name.
                 def bar_exists():
                     root_return, parent, count = ul(), ul(), ui()
                     children = ctypes.POINTER(ul)()
@@ -112,6 +114,7 @@ def main():
                 wait_for(bar_exists, "status bar")
                 bar = bar_exists()
 
+                # Helper: sample a pixel to confirm the block background was painted.
                 def background_rendered():
                     image = x.XGetImage(display, bar, 715, 2, 1, 1,
                                         ctypes.c_ulong(-1).value, 2)
@@ -123,6 +126,7 @@ def main():
 
                 wait_for(background_rendered, "Pango status block background")
 
+                # Helper: detect non-background pixels indicating Pango text render.
                 def text_rendered():
                     image = x.XGetImage(display, bar, 730, 3, 42, 12,
                                         ctypes.c_ulong(-1).value, 2)
@@ -135,6 +139,7 @@ def main():
 
                 wait_for(text_rendered, "Pango markup text")
 
+                # Helper: synthesize a click and wait for the status command to log it.
                 def click_received():
                     if wm.poll() is not None:
                         raise RuntimeError("window manager exited")
@@ -154,6 +159,7 @@ def main():
                 assert click["width"] == 80 and click["height"] > 0
                 assert 0 <= click["relative_x"] < click["width"]
 
+                # Helper: wait for rwm to report a malformed status frame.
                 def invalid_reported():
                     errors.seek(0)
                     return "invalid status block" in errors.read()

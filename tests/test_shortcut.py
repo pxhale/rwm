@@ -12,6 +12,7 @@ import time
 ROOT = Path(__file__).resolve().parent.parent
 
 
+# Helper: poll until predicate passes or fail with a timeout.
 def wait_for(predicate, description):
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
@@ -71,6 +72,7 @@ def main():
                     raise RuntimeError("cannot connect to test display")
                 wm = subprocess.Popen([str(ROOT / "rwm")], env=env, stderr=errors)
 
+                        # Helper: synthesize key press/release events via XTest.
                 def press(*symbols):
                     for symbol, down in [(s, 1) for s in symbols] + [
                         (s, 0) for s in reversed(symbols)
@@ -82,7 +84,8 @@ def main():
                             raise RuntimeError("cannot synthesize test key")
                     x11.XSync(display, 0)
 
-                # Retry until startup has installed the passive grab.
+                # Retry until startup has installed the passive grab (race-safe).
+                # Helper: press shortcut and check whether terminal wrapper logged args.
                 def launch_received():
                     if wm.poll() is not None:
                         raise RuntimeError("rwm exited before the shortcut was ready")
@@ -108,6 +111,7 @@ def main():
                 terminal.unlink()
                 press(0xFFEB, 0xFF0D)
 
+                # Helper: detect logged exec failure for missing terminal binary.
                 def missing_reported():
                     errors.seek(0)
                     return "rwm: cannot execute terminal" in errors.read()

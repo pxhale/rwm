@@ -1,3 +1,4 @@
+/* A small desktop-entry launcher shown by rwm as a temporary override window. */
 #define _POSIX_C_SOURCE 200809L
 
 #include <locale.h>
@@ -11,14 +12,17 @@
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
 
+/* Maximum query length and number of visible result rows. */
 #define MAX_QUERY 256
 #define ROWS 8
 
+/* One searchable desktop application entry. */
 typedef struct {
 	GAppInfo *app;
 	char *folded_name;
 } Entry;
 
+/* Free an Entry stored in a GPtrArray. */
 static void
 free_entry(gpointer pointer)
 {
@@ -28,6 +32,7 @@ free_entry(gpointer pointer)
 	g_free(entry);
 }
 
+/* Sort desktop entries by localized display name. */
 static gint
 compare_entries(gconstpointer a, gconstpointer b)
 {
@@ -37,6 +42,7 @@ compare_entries(gconstpointer a, gconstpointer b)
 		g_app_info_get_display_name(right->app));
 }
 
+/* Load visible desktop applications and precompute case-folded names for search. */
 static GPtrArray *
 desktop_entries(void)
 {
@@ -45,6 +51,7 @@ desktop_entries(void)
 	for (item = apps; item; item = item->next) {
 		GAppInfo *app = item->data;
 		const char *name = g_app_info_get_display_name(app);
+		/* Skip hidden/internal entries with no display name. */
 		if (name && g_app_info_should_show(app)) {
 			Entry *entry = g_new0(Entry, 1);
 			entry->app = g_object_ref(app);
@@ -57,6 +64,7 @@ desktop_entries(void)
 	return entries;
 }
 
+/* Rebuild the match list using a simple case-insensitive substring match. */
 static void
 filter_entries(GPtrArray *entries, GPtrArray *matches, const char *query)
 {
@@ -71,6 +79,7 @@ filter_entries(GPtrArray *entries, GPtrArray *matches, const char *query)
 	g_free(folded);
 }
 
+/* Draw the query line and current page of matching application rows. */
 static void
 draw_launcher(Display *display, Window window, GC gc, XFontSet font,
 	GPtrArray *matches, const char *query, unsigned int selection,
@@ -79,17 +88,21 @@ draw_launcher(Display *display, Window window, GC gc, XFontSet font,
 {
 	char line[MAX_QUERY + 16];
 	unsigned int start = selection / ROWS * ROWS, i;
+	/* Clear the whole window before painting text. */
 	XSetForeground(display, gc, background);
 	XFillRectangle(display, window, gc, 0, 0, (unsigned int)width,
 		(unsigned int)(row_height * (ROWS + 1)));
+	/* Draw the search prompt/input line. */
 	XSetForeground(display, gc, foreground);
 	snprintf(line, sizeof(line), "Search: %s", query);
 	Xutf8DrawString(display, window, font, gc, 6, row_height - 5, line, (int)strlen(line));
+	/* Show an explicit message when no entries match. */
 	if (!matches->len) {
 		const char *message = "No matching applications";
 		Xutf8DrawString(display, window, font, gc, 6, 2 * row_height - 5,
 			message, (int)strlen(message));
 	}
+	/* Render only the page containing the current selection. */
 	for (i = start; i < matches->len && i < start + ROWS; i++) {
 		Entry *entry = g_ptr_array_index(matches, i);
 		const char *name = g_app_info_get_display_name(entry->app);
@@ -106,6 +119,7 @@ draw_launcher(Display *display, Window window, GC gc, XFontSet font,
 	XFlush(display);
 }
 
+/* Run the launcher UI loop and launch the selected desktop application. */
 int
 launcher_main(void)
 {
@@ -127,17 +141,20 @@ launcher_main(void)
 	unsigned int selection = 0;
 	XEvent event;
 
+	/* Locale setup is required for Xutf8 input/font rendering. */
 	if (!setlocale(LC_CTYPE, "")) {
 		fprintf(stderr, "rwm launcher: cannot set locale\n");
 		return EXIT_FAILURE;
 	}
 	XSetLocaleModifiers("");
+	/* Connect to the display that rwm is currently managing. */
 	display = XOpenDisplay(NULL);
 	if (!display) {
 		fprintf(stderr, "rwm launcher: cannot open display\n");
 		return EXIT_FAILURE;
 	}
 	root = DefaultRootWindow(display);
+	/* Load a basic font set; missing-char list is informational only. */
 	font = XCreateFontSet(display, "fixed", &missing, &missing_count, &default_string);
 	if (missing) XFreeStringList(missing);
 	if (!font) {
@@ -145,6 +162,7 @@ launcher_main(void)
 		XCloseDisplay(display);
 		return EXIT_FAILURE;
 	}
+	/* Resolve fixed UI colors used by the launcher window. */
 	if (!XAllocNamedColor(display, DefaultColormap(display, DefaultScreen(display)),
 	    "#222222", &color, &exact)) {
 		fprintf(stderr, "rwm launcher: cannot allocate background color\n");
@@ -169,6 +187,7 @@ launcher_main(void)
 		return EXIT_FAILURE;
 	}
 	highlight = color.pixel;
+	/* Size the launcher as a top strip spanning the current screen width. */
 	width = DisplayWidth(display, DefaultScreen(display));
 	extents = XExtentsOfFontSet(font);
 	row_height = extents->max_logical_extent.height + 8;
@@ -187,16 +206,19 @@ launcher_main(void)
 		XCloseDisplay(display);
 		return EXIT_FAILURE;
 	}
+	/* Input method support enables UTF-8 key input when available. */
 	input_method = XOpenIM(display, NULL, NULL, NULL);
 	if (input_method)
 		input_context = XCreateIC(input_method, XNInputStyle,
 			XIMPreeditNothing | XIMStatusNothing, XNClientWindow, window,
 			XNFocusWindow, window, NULL);
+	/* Load desktop entries and show the initial unfiltered match list. */
 	entries = desktop_entries();
 	matches = g_ptr_array_new();
 	filter_entries(entries, matches, query);
 	XMapRaised(display, window);
 	XSync(display, False);
+	/* Retry keyboard grab briefly because another client may hold it momentarily. */
 	for (tries = 0; tries < 50; tries++) {
 		struct timespec delay = { 0, 10000000 };
 		if (XGrabKeyboard(display, window, True, GrabModeAsync, GrabModeAsync,
@@ -210,6 +232,7 @@ launcher_main(void)
 		done = 1;
 	}
 	if (input_context) XSetICFocus(input_context);
+	/* Main event loop: draw on expose and handle navigation/typing/launch keys. */
 	while (!done) {
 		KeySym symbol = NoSymbol;
 		char text[64];
@@ -222,12 +245,14 @@ launcher_main(void)
 			draw_launcher(display, window, gc, font, matches, query, selection,
 				width, row_height, background, foreground, highlight);
 		} else if (event.type == KeyPress) {
+			/* Convert key event to keysym and UTF-8 text (IM-aware when possible). */
 			if (input_context)
 				length = Xutf8LookupString(input_context, &event.xkey, text,
 					(int)sizeof(text) - 1, &symbol, &lookup_status);
 			else
 				length = XLookupString(&event.xkey, text, (int)sizeof(text) - 1,
 					&symbol, NULL);
+			/* Escape cancels; Enter launches the selected match. */
 			if (symbol == XK_Escape) {
 				done = 1;
 			} else if (symbol == XK_Return || symbol == XK_KP_Enter) {
@@ -239,12 +264,14 @@ launcher_main(void)
 			} else if (symbol == XK_Up) {
 				if (selection) selection--;
 			} else if (symbol == XK_BackSpace) {
+				/* Remove one UTF-8 code point from the query. */
 				char *previous = g_utf8_find_prev_char(query, query + strlen(query));
 				if (previous) *previous = '\0';
 				filter_entries(entries, matches, query);
 				selection = 0;
 			} else if (length > 0 && length < (int)sizeof(text) &&
 			           strlen(query) + (size_t)length < sizeof(query)) {
+				/* Append printable UTF-8 input and refilter. */
 				text[length] = '\0';
 				if (g_utf8_validate(text, length, NULL) && !g_ascii_iscntrl(text[0])) {
 					strcat(query, text);
@@ -257,6 +284,7 @@ launcher_main(void)
 					width, row_height, background, foreground, highlight);
 		}
 	}
+	/* Tear down X/UI resources before launching the chosen app. */
 	XUngrabKeyboard(display, CurrentTime);
 	if (input_context) XDestroyIC(input_context);
 	if (input_method) XCloseIM(input_method);
@@ -266,6 +294,7 @@ launcher_main(void)
 	XCloseDisplay(display);
 	g_ptr_array_free(matches, TRUE);
 	g_ptr_array_free(entries, TRUE);
+	/* Launch outside the grabbed X state to avoid affecting the spawned app. */
 	if (chosen) {
 		GError *error = NULL;
 		GAppLaunchContext *context = g_app_launch_context_new();

@@ -10,6 +10,7 @@ import tempfile
 from test_shortcut import ROOT, wait_for
 
 
+# ctypes mirror of XClientMessageEvent data payload.
 class ClientMessageData(ctypes.Union):
     _fields_ = [("l", ctypes.c_long * 5), ("pad", ctypes.c_byte * 20)]
 
@@ -23,12 +24,14 @@ class ClientMessage(ctypes.Structure):
     ]
 
 
+# Minimal XEvent union carrying only the members tests need.
 class Event(ctypes.Union):
     _fields_ = [("client", ClientMessage), ("pad", ctypes.c_long * 24)]
 
 class Aspect(ctypes.Structure):
     _fields_ = [("x", ctypes.c_int), ("y", ctypes.c_int)]
 
+# ctypes mirror of XSizeHints used to test resize constraints.
 class SizeHints(ctypes.Structure):
     _fields_ = [
         ("flags", ctypes.c_long), ("x", ctypes.c_int), ("y", ctypes.c_int),
@@ -41,6 +44,7 @@ class SizeHints(ctypes.Structure):
         ("win_gravity", ctypes.c_int),
     ]
 
+# ctypes mirror of XWindowAttributes for map-state checks.
 class WindowAttributes(ctypes.Structure):
     _fields_ = [
         ("x", ctypes.c_int), ("y", ctypes.c_int), ("width", ctypes.c_int),
@@ -56,6 +60,7 @@ class WindowAttributes(ctypes.Structure):
     ]
 
 
+# Entry point: run the WM integration scenario against a nested Xvfb.
 def main():
     x = ctypes.CDLL("libX11.so.6")
     xtest = ctypes.CDLL("libXtst.so.6")
@@ -141,6 +146,7 @@ def main():
                 x.XSync(display, 0)
                 wm = subprocess.Popen([str(ROOT / "rwm")], env=env, stderr=errors)
 
+                                # Helper: read current x/y/width/height/border for a window.
                 def geometry(window):
                     parent = ul()
                     px, py = ctypes.c_int(), ctypes.c_int()
@@ -151,6 +157,7 @@ def main():
                         raise RuntimeError("cannot query geometry")
                     return px.value, py.value, width.value, height.value, border.value
 
+                                # Helper: list top-level window names visible to the test.
                 def names():
                     root_return, parent = ul(), ul()
                     children = ctypes.POINTER(ul)()
@@ -169,6 +176,7 @@ def main():
                         x.XFree(children)
                     return found
 
+                                # Helper: synthesize a key chord (press then release in reverse).
                 def press(*symbols):
                     for symbol, down in [(s, 1) for s in symbols] + [
                         (s, 0) for s in reversed(symbols)
@@ -178,14 +186,17 @@ def main():
                             raise RuntimeError("cannot synthesize key")
                     x.XSync(display, 0)
 
+                                # Helper: return the window currently holding input focus.
                 def focus():
                     window, revert = ul(), ctypes.c_int()
                     x.XGetInputFocus(display, ctypes.byref(window), ctypes.byref(revert))
                     return window.value
 
+                                # Helper: intern an atom name on the test display.
                 def atom(name):
                     return x.XInternAtom(display, name.encode(), 0)
 
+                                # Helper: read 32-bit property values as a Python list.
                 def property_values(window, name):
                     actual, count, remaining = ul(), ul(), ul()
                     format_ = ctypes.c_int()
@@ -203,6 +214,7 @@ def main():
                     x.XFree(data)
                     return values
 
+                                # Helper: send a 32-bit EWMH client message to the root window.
                 def message(window, name, *values):
                     event = Event()
                     event.client.type = 33
@@ -217,6 +229,7 @@ def main():
                         raise RuntimeError("cannot send client message")
                     x.XSync(display, 0)
 
+                # Startup checks: bar/EWMH identity and single-WM replacement behavior.
                 wait_for(lambda: "rwm bar" in names(), "bar creation")
                 wait_for(lambda: property_values(root, "_NET_SUPPORTING_WM_CHECK"),
                          "EWMH manager identity")
@@ -225,6 +238,7 @@ def main():
                 assert second.returncode != 0 and "another window manager" in second.stderr
                 assert property_values(root, "_NET_SUPPORTING_WM_CHECK") == identity
 
+                # Create/manage clients and verify split/master tiling behavior.
                 windows = [existing] + [
                     x.XCreateSimpleWindow(display, root, 20, 30, 200, 150, 0, 0, 0)
                     for _ in range(2)
@@ -236,12 +250,14 @@ def main():
                          geometry(windows[1])[0] == 400 and geometry(windows[2])[0] == 400 and
                          geometry(windows[2])[1] > geometry(windows[1])[1],
                          "aspect-based split tiling")
+                # Directional focus/move should follow geometry/tree layout.
                 press(0xFFEB, 0xFF51)  # focus left
                 wait_for(lambda: focus() == windows[0], "directional focus")
                 press(0xFFEB, 0xFFE1, 0xFF53)  # move right
                 wait_for(lambda: geometry(windows[0])[0] == 400, "directional move")
                 press(0xFFEB, 0xFFE1, 0xFF51)  # move left again
                 wait_for(lambda: geometry(windows[0])[0] == 0, "directional move back")
+                # Master/stack layout and master-size adjustment checks.
                 press(0xFFEB, 0x74)  # master/stack layout
                 wait_for(lambda: geometry(windows[0])[2] == 476 and
                          geometry(windows[1])[0] == 480 and geometry(windows[2])[0] == 480,
@@ -251,6 +267,7 @@ def main():
                 assert first[1] > 0 and second_geo[1] == first[1]
                 assert third[1] > second_geo[1] and first[4] == 2
 
+                # InputOnly windows must be mapped but never tiled as clients.
                 input_only = x.XCreateWindow(display, root, 750, 580, 10, 10, 0,
                                              0, 2, None, 0, None)
                 x.XMapWindow(display, input_only)
@@ -270,6 +287,7 @@ def main():
                 wait_for(lambda: geometry(windows[0])[2] == 516, "master width adjustment")
                 press(0xFFEB, 0xFFE3, 0x68)
                 wait_for(lambda: geometry(windows[0])[2] == 476, "master width restoration")
+                # Floating layout honors move/resize and size hints; tiling restores layout.
                 press(0xFFEB, 0xFFE3, 0x20)  # floating layout
                 x.XMoveResizeWindow(display, windows[0], 10, 40, 220, 180)
                 x.XSync(display, 0)
@@ -278,6 +296,7 @@ def main():
                 press(0xFFEB, 0x74)  # tiled layout
                 wait_for(lambda: geometry(windows[0])[2] == 476, "return to tiled layout")
 
+                # EWMH activation/focus and workspace move/view checks.
                 message(windows[2], "_NET_ACTIVE_WINDOW", 1, 0)
                 wait_for(lambda: focus() == windows[2], "activate stack window")
                 current = focus()
@@ -291,6 +310,7 @@ def main():
                          all(geometry(w)[0] < 0 for w in windows if w != target),
                          "viewing workspace 2")
 
+                # Floating toggle + size hints + Super-drag move/resize checks.
                 press(0xFFEB, 0xFFE1, 0x20)  # toggle floating
                 hints = SizeHints()
                 hints.flags = (1 << 4) | (1 << 5) | (1 << 6)  # min, max, increments

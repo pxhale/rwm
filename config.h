@@ -1,17 +1,26 @@
 /* Compile-time configuration: edit this file and rebuild. */
+
+/* Terminal command launched by the spawn_terminal keybinding. */
 static char *const terminal[] = { "kitty", "-o", "linux_display_server=x11", NULL };
 /* Set to e.g. { "i3status", NULL } to read an i3bar JSON status stream. */
 static char *const status_command[] = { NULL };
+/* Window border width in pixels for managed tiled/floating windows. */
 static const unsigned int border_width = 2;
+/* X core font name used for the bar and launcher text. */
 static const char font_name[] = "fixed";
+/* Bar/background color for unfocused windows and normal bar areas. */
 static const char color_background[] = "#222222";
+/* Foreground text/border color for focused UI elements. */
 static const char color_foreground[] = "#eeeeee";
+/* Highlight color for the focused window border and active workspace. */
 static const char color_selected[] = "#285577";
 
+/* Bind one key to view a workspace and Shift+key to move the focused client there. */
 #define WORKSPACE_KEYS(key, number) \
 	{ Mod4Mask, key, view_workspace, number }, \
 	{ Mod4Mask | ShiftMask, key, move_workspace, number }
 
+/* Keyboard bindings: modifier mask, keysym, action callback, and action argument. */
 static const Key keys[] = {
 	/* modifiers             keysym       action          argument */
 	{ Mod4Mask,              XK_Return,   spawn_terminal, 0 },
