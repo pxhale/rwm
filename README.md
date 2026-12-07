@@ -87,25 +87,25 @@ still fail or choose another display.
 
 ## Controls
 
-| Shortcut | Action |
-| --- | --- |
-| Super+Enter | Open Kitty on the nested X server |
-| Super+D | Open the desktop-entry application launcher |
-| Super+J / K / L / ; or arrow keys | Focus left / down / up / right |
-| Super+Shift+J / K / L / ; or arrows | Move the focused window in that direction |
-| Super+E | Automatic split tiling for the current workspace |
-| Super+T | Master/stack tiling for the current workspace |
-| Super+Ctrl+H / L | Decrease / increase master width |
-| Super+Ctrl+Space | Floating layout for the current workspace |
-| Super+Shift+Space | Toggle floating for the focused window |
-| Super+Space | Switch focus between floating and tiled windows |
-| Super+F | Toggle fullscreen for the focused window |
-| Super+1–9 | View a workspace |
-| Super+Shift+1–9 | Move the focused window to a workspace |
-| Super+Shift+Q or Super+Shift+C | Close the focused window |
-| Super+Shift+E | Quit rwm |
-| Super+left drag | Float and move a window |
-| Super+right drag | Float and resize a window |
+| Shortcut                            | Action                                           |
+| ----------------------------------- | ------------------------------------------------ |
+| Super+Enter                         | Open Kitty on the nested X server                |
+| Super+D                             | Open the desktop-entry application launcher      |
+| Super+J / K / L / ; or arrow keys   | Focus left / down / up / right                   |
+| Super+Shift+J / K / L / ; or arrows | Move the focused window in that direction        |
+| Super+E                             | Automatic split tiling for the current workspace |
+| Super+T                             | Master/stack tiling for the current workspace    |
+| Super+Ctrl+H / L                    | Decrease / increase master width                 |
+| Super+Ctrl+Space                    | Floating layout for the current workspace        |
+| Super+Shift+Space                   | Toggle floating for the focused window           |
+| Super+Space                         | Switch focus between floating and tiled windows  |
+| Super+F                             | Toggle fullscreen for the focused window         |
+| Super+1–9                           | View a workspace                                 |
+| Super+Shift+1–9                     | Move the focused window to a workspace           |
+| Super+Shift+Q or Super+Shift+C      | Close the focused window                         |
+| Super+Shift+E                       | Quit rwm                                         |
+| Super+left drag                     | Float and move a window                          |
+| Super+right drag                    | Float and resize a window                        |
 
 Focus follows the pointer as well as the keyboard. Each monitor shows a
 workspace; focusing a window or clicking a bar activates its monitor. Selecting
@@ -204,10 +204,6 @@ exited children. `src/helpers.c` contains the small server-independent pieces.
 3. Add a system tray, focus history, theming, and Unicode title rendering.
 4. Test physical monitor hotplug across more X servers and GPU drivers.
 
-## License suggestion
+## License
 
-For publication, consider the MIT license: its short, permissive terms suit a
-small educational project and are similar in spirit to dwm's MIT-style
-license. Choose a license and add its complete text and copyright notice before
-publishing. If you later copy dwm code, retain its applicable copyright and
-license notices; inspiration alone does not require copying its source.
+This project is licensed under the GNU General Public License v3.0. See the [LICENSE](LICENSE) file for details.
