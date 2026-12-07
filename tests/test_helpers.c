@@ -2,6 +2,7 @@
 #include <stdio.h>
 
 #include "../src/helpers.h"
+#include "../src/tree.h"
 
 int
 main(void)
@@ -9,6 +10,8 @@ main(void)
 	XConfigureRequestEvent request = { 0 };
 	XWindowChanges changes;
 	Geometry geometry;
+	Tree *root = NULL, *one, *two, *three;
+	int clients[] = { 1, 2, 3 };
 
 	assert(clean_modifiers(Mod4Mask | ShiftMask | LockMask | Mod2Mask |
 		Button1Mask, Mod2Mask) == (Mod4Mask | ShiftMask));
@@ -42,6 +45,22 @@ main(void)
 	assert(geometry.x == 600 && geometry.y == 320 && geometry.height == 296);
 	geometry = tile_geometry(0, 2, 0, 0, 1000, 600, 2, 70);
 	assert(geometry.width == 696);
+
+	one = tree_insert(&root, NULL, &clients[0], 1);
+	two = tree_insert(&root, one, &clients[1], 1);
+	three = tree_insert(&root, two, &clients[2], 0);
+	assert(one && two && three);
+	tree_arrange(root, (Geometry){ 0, 0, 800, 600 });
+	assert(one->geometry.width == 400 && one->geometry.height == 600);
+	assert(two->geometry.x == 400 && two->geometry.height == 300);
+	assert(three->geometry.x == 400 && three->geometry.y == 300);
+	assert(tree_neighbor(root, one, RIGHT) == two);
+	assert(tree_neighbor(root, two, DOWN) == three);
+	assert(tree_neighbor(root, one, LEFT) == NULL);
+	tree_remove(&root, two);
+	tree_arrange(root, (Geometry){ 0, 0, 800, 600 });
+	assert(three->geometry.height == 600 && three->geometry.x == 400);
+	tree_free(root);
 
 	puts("helper tests passed");
 	return 0;

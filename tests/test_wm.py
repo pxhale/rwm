@@ -232,6 +232,17 @@ def main():
                 for window in windows[1:]:
                     x.XMapWindow(display, window)
                 x.XSync(display, 0)
+                wait_for(lambda: geometry(windows[0])[2] == 396 and
+                         geometry(windows[1])[0] == 400 and geometry(windows[2])[0] == 400 and
+                         geometry(windows[2])[1] > geometry(windows[1])[1],
+                         "aspect-based split tiling")
+                press(0xFFEB, 0xFF51)  # focus left
+                wait_for(lambda: focus() == windows[0], "directional focus")
+                press(0xFFEB, 0xFFE1, 0xFF53)  # move right
+                wait_for(lambda: geometry(windows[0])[0] == 400, "directional move")
+                press(0xFFEB, 0xFFE1, 0xFF51)  # move left again
+                wait_for(lambda: geometry(windows[0])[0] == 0, "directional move back")
+                press(0xFFEB, 0x74)  # master/stack layout
                 wait_for(lambda: geometry(windows[0])[2] == 476 and
                          geometry(windows[1])[0] == 480 and geometry(windows[2])[0] == 480,
                          "master and stack tiling")
@@ -255,11 +266,11 @@ def main():
                 x.XDestroyWindow(display, input_only)
                 x.XSync(display, 0)
 
-                press(0xFFEB, 0x6C)  # increase master width
+                press(0xFFEB, 0xFFE3, 0x6C)  # increase master width
                 wait_for(lambda: geometry(windows[0])[2] == 516, "master width adjustment")
-                press(0xFFEB, 0x68)
+                press(0xFFEB, 0xFFE3, 0x68)
                 wait_for(lambda: geometry(windows[0])[2] == 476, "master width restoration")
-                press(0xFFEB, 0xFFE1, 0x20)  # floating layout
+                press(0xFFEB, 0xFFE3, 0x20)  # floating layout
                 x.XMoveResizeWindow(display, windows[0], 10, 40, 220, 180)
                 x.XSync(display, 0)
                 wait_for(lambda: geometry(windows[0])[:4] == (10, 40, 220, 180),
@@ -267,6 +278,8 @@ def main():
                 press(0xFFEB, 0x74)  # tiled layout
                 wait_for(lambda: geometry(windows[0])[2] == 476, "return to tiled layout")
 
+                message(windows[2], "_NET_ACTIVE_WINDOW", 1, 0)
+                wait_for(lambda: focus() == windows[2], "activate stack window")
                 current = focus()
                 press(0xFFEB, 0x6A)  # Super+J
                 wait_for(lambda: focus() in windows and focus() != current, "focus cycling")
@@ -278,7 +291,7 @@ def main():
                          all(geometry(w)[0] < 0 for w in windows if w != target),
                          "viewing workspace 2")
 
-                press(0xFFEB, 0x20)  # toggle floating
+                press(0xFFEB, 0xFFE1, 0x20)  # toggle floating
                 hints = SizeHints()
                 hints.flags = (1 << 4) | (1 << 5) | (1 << 6)  # min, max, increments
                 hints.min_width, hints.min_height = 200, 100
@@ -319,7 +332,7 @@ def main():
                 wait_for(lambda: geometry(target)[:4] == (140, 130, 290, 190),
                          "fullscreen geometry restoration")
 
-                press(0xFFEB, 0x70)  # Super+P
+                press(0xFFEB, 0x64)  # Super+D
                 wait_for(lambda: "rwm launcher" in names(), "launcher")
                 for key in b"demo":
                     press(key)
@@ -350,7 +363,7 @@ def main():
                 press(0xFFEB, 0x31)
                 wait_for(lambda: all(geometry(w)[0] >= 0 for w in windows if w != target),
                          "return to workspace 1")
-                press(0xFFEB, 0xFFE1, 0x71)
+                press(0xFFEB, 0xFFE1, 0x65)
                 assert wm.wait(timeout=5) == 0
                 print("X11 window management and launcher tests passed")
             finally:

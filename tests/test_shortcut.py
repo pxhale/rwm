@@ -114,7 +114,7 @@ def main():
 
                 wait_for(missing_reported, "missing terminal error")
                 assert wm.poll() is None, "rwm exited after a failed launch"
-                press(0xFFEB, 0xFFE1, 0x71)  # Super+Shift+Q
+                press(0xFFEB, 0xFFE1, 0x65)  # Super+Shift+E
                 assert wm.wait(timeout=5) == 0, "quit shortcut failed"
                 print("X11 terminal shortcut tests passed")
             finally:

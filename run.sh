@@ -48,7 +48,7 @@ case "$display_number" in
 esac
 display=":$display_number"
 echo "Xephyr is ready on $display. Open a terminal with: DISPLAY=$display xterm"
-echo "Super+Enter: Kitty; Super+P: launcher; Super+Shift+Q: quit."
+echo "Super+Enter: Kitty; Super+D: launcher; Super+Shift+E: quit."
 # D-Bus-activated apps must not reuse the surrounding desktop's session bus.
 env -u WAYLAND_DISPLAY DISPLAY="$display" GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb \
 	XDG_SESSION_TYPE=x11 dbus-run-session -- ./rwm
